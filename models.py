@@ -19,6 +19,7 @@ class Fountain(db.Model):
 
     # Description of the fountain. Nullabe = True means it can be empty.
     description = db.Column(db.Text, nullable=True)
+    photo_url = db.Column(db.String(500), nullable=True)
     
     # The time the fountain was added, filled in automatically.
     created_at = db.Column(db.DateTime, default=datetime.now(timezone.utc))
@@ -45,6 +46,7 @@ class Fountain(db.Model):
             "lat": self.lat,
             "lng": self.lng,
             "description": self.description,
+            "photo_url": getattr(self, "photo_url", None),
             "average_rating": self.average_rating,
             "rating_count": len(self.ratings),
         }

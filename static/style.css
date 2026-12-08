@@ -108,6 +108,22 @@ button {
     inset: 0;
     z-index: 0;
 }
+.map-actions { position: fixed; z-index: var(--z-ui); top: calc(16px + env(safe-area-inset-top)); right: 16px; display: flex; gap: 8px; align-items: center; }
+.map-action { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: white; color: var(--text); box-shadow: var(--shadow-md); font: 600 14px var(--font); cursor: pointer; }
+.fountain-marker { background: transparent; border: 0; }
+.fountain-marker span { position:relative; display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:var(--marker-color); border:3px solid #fff; box-shadow:0 2px 7px #0006; }
+.fountain-marker span::after { content:""; position:absolute; z-index:-1; left:50%; bottom:-8px; width:13px; height:13px; background:var(--marker-color); border-right:2px solid #fff; border-bottom:2px solid #fff; transform:translateX(-50%) rotate(45deg); }
+.fountain-marker img { width:23px; height:27px; object-fit:contain; filter:brightness(0) invert(1); }
+.fountain-cluster { background:transparent; border:0; }
+.fountain-cluster span { position:relative; display:grid; place-items:center; width:100%; height:100%; border-radius:50% 50% 50% 8px; transform:rotate(-45deg); background:#0891b2; border:3px solid #fff; box-shadow:0 2px 7px #0006; }
+.fountain-cluster img { width:22px; height:26px; object-fit:contain; filter:brightness(0) invert(1); transform:rotate(45deg) translateY(5px); }
+.fountain-cluster b { position:absolute; left:50%; top:1px; transform:translateX(-50%) rotate(45deg); color:#fff; font:700 11px/1 var(--font); text-shadow:0 1px 2px #0008; white-space:nowrap; }
+.locate-control { width:44px; height:44px; border:0; border-radius:10px; background:white; box-shadow:var(--shadow-md); display:grid; place-items:center; cursor:pointer; }
+.locate-control svg { width:24px; height:24px; fill:none; stroke:#0f172a; stroke-width:2; }
+.add-panel { position:fixed; z-index:var(--z-sidebar); top:16px; right:16px; width:min(400px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow-lg); }
+.sheet-handle { display:none; }
+.btn-danger { background:#dc2626; color:#fff; border:0; }
+.btn-danger:hover { background:#b91c1c; }
 
 /* Crosshair cursor while placing a new fountain */
 /* Selectors that start with body.add-mode only apply when the page's body has the class */
@@ -116,6 +132,8 @@ body.add-mode .leaflet-container,
 body.add-mode .leaflet-grab {
     cursor: crosshair;
 }
+html, body, #map, .leaflet-container { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.leaflet-marker-icon, .leaflet-control { -webkit-user-select: none; user-select: none; }
 
 /* Leaflet's popup bubble (the white speech bubble that opens from a marker): rounded corners and */
 /* a shadow. Popups are mostly unused now, since the sidebar replaced them. */
@@ -376,6 +394,9 @@ body.add-mode .fab-primary {
     aspect-ratio: 16 / 9;
     background: var(--bg-soft);
 }
+#deleteFountain { margin: 8px 20px 20px; width: calc(100% - 40px); }
+.details-actions { padding: 10px 20px 0; }
+.review-form[hidden] { display:none !important; }
 
 /* object-fit: cover crops the picture to fill the box without stretching it. */
 .photo img {
@@ -384,6 +405,8 @@ body.add-mode .fab-primary {
     height: 100%;
     object-fit: cover;
 }
+.photo-actions { padding: 10px 20px 0; }
+.photo-actions label { cursor:pointer; }
 
 /* Name, rating and description area. padding is the space inside the box. */
 .summary {
@@ -732,6 +755,19 @@ textarea.input {
 /* stops being a left-hand panel and becomes a bottom sheet that slides up from the bottom */
 /* (translateY moves things up and down, where translateX moved them left and right). */
 @media (max-width: 768px) {
+    .desktop-add { display: none; }
+    .map-actions { top: calc(10px + env(safe-area-inset-top)); left: 10px; right: auto; gap: 6px; }
+    .map-action { padding: 0 12px; font-size: 13px; }
+    .add-panel { top:auto; left:0; right:0; bottom:0; width:100%; height:56dvh; max-height:85dvh; border-radius:20px 20px 0 0; padding-bottom:env(safe-area-inset-bottom); }
+    .sidebar, .add-panel { transition:height .28s cubic-bezier(.2,.75,.25,1),transform .28s cubic-bezier(.2,.75,.25,1); will-change:height,transform; touch-action:pan-y; }
+    .add-panel.minimized { height:50dvh; overflow:auto; }
+    .add-panel.expanded { height:85dvh; }
+    .add-panel.minimized .form { padding-top:0; gap:8px; }
+    .add-panel.minimized .hint { margin:0; }
+    .add-panel.minimized .coords { margin:0; padding:7px 10px; }
+    .sheet-handle { display:block; position:absolute; top:5px; left:50%; width:38px; height:4px; border-radius:4px; background:#cbd5e1; transform:translateX(-50%); }
+    .sidebar-header, .add-panel .sidebar-header { position:relative; touch-action:none; }
+    .sidebar-header h2 { padding-top:8px; }
     .sidebar {
         top: auto;
         left: 0;
@@ -747,19 +783,30 @@ textarea.input {
     .sidebar.open {
         transform: translateY(0);
     }
+    .sidebar.minimized { height:112px; transform:translateY(0); overflow:hidden; }
+    .sidebar.minimized .sidebar-body { display:none; }
+    .sidebar.minimized .summary, .sidebar.minimized .photo, .sidebar.minimized .photo-actions,
+    .sidebar.minimized .reviews, .sidebar.minimized .details-actions, .sidebar.minimized #deleteFountain { display:none; }
+    .sidebar.minimized .review-form { display:none; }
+    .compact-rating { display:none; }
+    .sidebar.minimized .compact-rating { display:block; margin-left:auto; color:var(--star); font-size:.9rem; white-space:nowrap; }
+    .sidebar:not(.minimized):not(.expanded) { height:50dvh; }
+    .sidebar.expanded { height: 94dvh; }
 
     .sidebar::before {
-        display: block;
+        display: none;
     }
 
-    .sidebar-header {
-        padding-top: 8px;
-    }
+    .sidebar-header { padding-top: 8px; }
 
     /* Make room for the banner at the top of a narrow screen */
     body.add-mode .brand {
         visibility: hidden;
     }
+}
+@media (max-width: 430px) {
+    .map-action span { font-size: 12px; }
+    .sidebar { height: min(78dvh, 700px); }
 }
 
 /* Very narrow phones: icon-only add button */

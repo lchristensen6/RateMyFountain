@@ -1,9 +1,14 @@
 import os
+import uuid
+from pathlib import Path
 from flask import Flask, jsonify, render_template, request
+from werkzeug.utils import secure_filename
 from models import db, Fountain, Rating
 import datetime
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
+app.config['UPLOAD_FOLDER'] = os.path.join(app.root_path, 'static', 'uploads')
 # Finds database url. Local environment in Render that points to Neon database, defaults to local file.
 database_url = os.environ.get("DATABASE_URL", "sqlite:///fountains.db")
 
@@ -25,6 +30,11 @@ db.init_app(app)
 # On startup, create any missing tables.
 with app.app_context():
     db.create_all()
+    # create_all does not add columns to tables that already exist.
+    from sqlalchemy import inspect, text
+    if 'photo_url' not in {column['name'] for column in inspect(db.engine).get_columns('fountains')}:
+        with db.engine.begin() as connection:
+            connection.execute(text('ALTER TABLE fountains ADD COLUMN photo_url VARCHAR(500)'))
 
 # ROUTES. A route links a web address to a Python function. 
 
@@ -45,20 +55,43 @@ def get_fountains():
 # POST creates a new fountain
 @app.route("/api/fountains", methods=["POST"])
 def create_fountain():
-    # Read the JSON sent and becomes a Python dictionary.
-    data = request.get_json()
+    if request.is_json:
+        data = request.get_json(silent=True)
+    else:
+        data = request.form
+    if not isinstance(data, dict) and not hasattr(data, "get"):
+        data = {}
 
     # If anything is missing return a 400 error
     if not data or "name" not in data or "lat" not in data or "lng" not in data:
         return jsonify({"error": "name, lat, and lng are required"}), 400
 
+    try:
+        lat, lng = float(data["lat"]), float(data["lng"])
+        name = str(data["name"]).strip()
+        if not name or len(name) > 120 or not (-90 <= lat <= 90) or not (-180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "name must be 1-120 characters and lat/lng must be valid coordinates"}), 400
+
     # Make a new Fountain row from the data.
+    photo_url = None
+    photo = request.files.get('photo')
+    if photo and photo.filename:
+        if not photo.mimetype.startswith('image/'):
+            return jsonify({"error": "Please upload an image"}), 400
+        os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+        suffix = Path(secure_filename(photo.filename)).suffix.lower() or '.img'
+        filename = f"{uuid.uuid4().hex}{suffix}"
+        photo.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+        photo_url = f"/static/uploads/{filename}"
     fountain = Fountain(
-        name=data["name"],
-        lat=data["lat"],
-        lng=data["lng"],
+        name=name,
+        lat=lat,
+        lng=lng,
         description=data.get("description")
     )
+    fountain.photo_url = photo_url
 
     # Stages and commits the row to the database.
     db.session.add(fountain)
@@ -66,6 +99,33 @@ def create_fountain():
 
     # Send the saved fountain back as JSON with status 201
     return jsonify(fountain.to_dict()), 201
+
+@app.route("/api/fountains/<int:fountain_id>", methods=["DELETE"])
+def delete_fountain(fountain_id):
+    fountain = Fountain.query.get(fountain_id)
+    if fountain is None:
+        return jsonify({"error": "Fountain not found"}), 404
+    db.session.delete(fountain)
+    db.session.commit()
+    return '', 204
+
+@app.route("/api/fountains/<int:fountain_id>/photo", methods=["POST"])
+def upload_fountain_photo(fountain_id):
+    fountain = Fountain.query.get(fountain_id)
+    if fountain is None:
+        return jsonify({"error": "Fountain not found"}), 404
+    photo = request.files.get('photo')
+    if not photo or not photo.filename:
+        return jsonify({"error": "Choose an image to upload"}), 400
+    if not photo.mimetype or not photo.mimetype.startswith('image/'):
+        return jsonify({"error": "Please upload an image"}), 400
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    suffix = Path(secure_filename(photo.filename)).suffix.lower() or '.img'
+    filename = f"{uuid.uuid4().hex}{suffix}"
+    photo.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+    fountain.photo_url = f"/static/uploads/{filename}"
+    db.session.commit()
+    return jsonify(fountain.to_dict()), 200
 
 # POST Saves a rating for the fountain at the given id
 @app.route("/api/fountains/<int:fountain_id>/ratings", methods=["POST"])
@@ -77,7 +137,7 @@ def create_rating(fountain_id):
         return jsonify({"error": "Fountain not found"}), 404
 
     # Read and check to data
-    data = request.get_json()
+    data = request.get_json(silent=True)
     if not data or "score" not in data:
         return jsonify({"error": "score is required"}), 400
 
@@ -120,4 +180,5 @@ def get_info(fountain_id):
 
 if __name__ == "__main__":
     #Runs the website in debug mode only when ran locally.
-    app.run(debug=True)
+    # Listen on the local network so a phone on the same Wi-Fi can open the site.
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)

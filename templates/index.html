@@ -23,6 +23,8 @@
     <!-- Loads Leaflet's stylesheet from the internet (a free file host called unpkg). Leaflet -->
     <!-- is the library that draws the map, and this file styles its buttons and map tiles. -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
     <!-- Loads YOUR stylesheet. The url_for part builds the correct address of the file -->
     <!-- static/style.css, so you never have to type the path by hand. -->
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -40,6 +42,9 @@
     <!-- An empty box. Leaflet (in app.js) finds it by its id, map, and draws the interactive -->
     <!-- map inside it. style.css stretches it to fill the whole screen. -->
     <div id="map"></div>
+    <nav class="map-actions" aria-label="Map actions">
+        <button id="addFountain" class="map-action desktop-add" type="button">＋ <span>Add fountain</span></button>
+    </nav>
 
     <!-- Banner shown while the user is placing a new fountain -->
     <!-- Banner meant to appear while a user is placing a new fountain. The hidden attribute -->
@@ -48,6 +53,29 @@
         <span id="modeBannerText">Tap the map to place the fountain</span>
         <button id="cancelAddMode" type="button" class="banner-cancel">Cancel</button>
     </div>
+    <section id="addPanel" class="add-panel" aria-labelledby="addPanelTitle" hidden>
+        <header class="sidebar-header"><span class="sheet-handle" aria-hidden="true"></span><h2 id="addPanelTitle">Add a fountain</h2><button id="closeAddPanel" type="button" class="icon-btn" aria-label="Close">&times;</button></header>
+        <form id="createFountainForm" class="form">
+            <p class="hint">Tap the map to set its location.</p>
+            <p class="coords"><span id="addCoords">No location selected</span></p>
+            <div class="field"><label for="newFountainName">Name</label><input id="newFountainName" class="input" maxlength="120" required></div>
+            <div class="field"><label for="newFountainDescription">Description</label><textarea id="newFountainDescription" class="input" rows="3" maxlength="500"></textarea></div>
+            <div class="field"><label for="newFountainPhoto">Photo <span class="optional">(optional)</span></label><input id="newFountainPhoto" class="input" type="file" accept="image/*"></div>
+            <div class="field">
+                <label>First rating <span class="optional">(optional)</span></label>
+                <div id="newFountainStars" class="star-input" role="group" aria-label="Initial fountain rating">
+                    <button type="button" class="star new-fountain-star" data-value="1" aria-label="1 star">☆</button>
+                    <button type="button" class="star new-fountain-star" data-value="2" aria-label="2 stars">☆</button>
+                    <button type="button" class="star new-fountain-star" data-value="3" aria-label="3 stars">☆</button>
+                    <button type="button" class="star new-fountain-star" data-value="4" aria-label="4 stars">☆</button>
+                    <button type="button" class="star new-fountain-star" data-value="5" aria-label="5 stars">☆</button>
+                </div>
+            </div>
+            <div class="field"><label for="newFountainComment">First review <span class="optional">(optional)</span></label><textarea id="newFountainComment" class="input" rows="2" maxlength="500" placeholder="Share a quick note"></textarea></div>
+            <p id="createFountainError" class="form-error" role="alert" hidden></p>
+            <button class="btn btn-primary btn-block" type="submit">Save fountain</button>
+        </form>
+    </section>
 
     <!-- Sidebar: left panel on desktop, bottom sheet on phones -->
     <!-- SIDEBAR: the panel that slides in when you click a fountain. 'aside' just means side -->
@@ -57,7 +85,9 @@
     <aside id="sidebar" class="sidebar" aria-labelledby="sidebarTitle" aria-hidden="true">
         <!-- Top strip of the sidebar: a title and a close button. -->
         <header class="sidebar-header">
+            <span class="sheet-handle" aria-hidden="true"></span>
             <h2 id="sidebarTitle">Fountain</h2>
+            <span id="compactRating" class="compact-rating"></span>
             <!-- The close (X) button. app.js finds it by its id, closeSidebar, and closes the -->
             <!-- sidebar when it is clicked. The code &times; is just the X symbol. -->
             <button id="closeSidebar" type="button" class="icon-btn" aria-label="Close panel">&times;</button>
@@ -75,6 +105,10 @@
                 <!-- Photo area. Hidden for now, because nothing sets the picture yet. -->
                 <div id="photoWrap" class="photo" hidden>
                     <img id="fountainPhoto" alt="Photo of the fountain">
+                </div>
+                <div class="photo-actions">
+                    <label for="fountainPhotoUpload" class="btn btn-ghost">Add or change picture</label>
+                    <input id="fountainPhotoUpload" type="file" accept="image/*" hidden>
                 </div>
 
                 <!-- Summary block: name, average rating and description. -->
@@ -97,11 +131,15 @@
                     <!-- and not used by app.js yet. -->
                     <p id="commentsEmpty" class="empty-state" hidden>No reviews yet. Be the first to rate this fountain!</p>
                 </div>
+                <div class="details-actions">
+                    <button id="showRatingForm" class="btn btn-primary btn-block" type="button">Add rating</button>
+                </div>
+                <button id="deleteFountain" class="btn btn-danger btn-block" type="button">Remove this fountain</button>
 
                 <!-- REVIEW FORM. A form groups inputs together so they can be sent as one unit. -->
                 <!-- app.js listens for the form's submit event, stops the page from reloading, -->
                 <!-- and sends the rating to the server instead. -->
-                <form id="ratingForm" class="review-form">
+                <form id="ratingForm" class="review-form" hidden>
                     <h4 class="section-title">Leave a review</h4>
 
                     <!-- The five stars. Each button stores its number (1 to 5) in data-value, -->
@@ -158,6 +196,10 @@
                         <input id="addName" class="input" type="text" maxlength="120" required
                                placeholder="e.g. Library north entrance">
                     </div>
+                    <div class="field">
+                        <label for="addPhoto">Photo <span class="optional">(optional)</span></label>
+                        <input id="addPhoto" class="input" type="file" accept="image/*">
+                    </div>
 
                     <div class="field">
                         <label for="addDescription">Description <span class="optional">(optional)</span></label>
@@ -185,6 +227,7 @@
     <!-- First, the Leaflet library itself (the code that knows how to draw maps), loaded from -->
     <!-- the internet. -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <!-- Second, YOUR JavaScript file. It must come after Leaflet because it uses Leaflet's L -->
     <!-- object. The url_for part builds the address of static/app.js. -->
     <script src="{{ url_for('static', filename='app.js') }}"></script>
